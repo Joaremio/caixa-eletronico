@@ -1,48 +1,60 @@
 package br.ufrn.imd;
 
+import java.time.YearMonth;
+
 public class ContaPoupanca extends Conta {
     private double taxaRendimento;
     private int saquesRealizadosNoMes;
+    private YearMonth mesDosSaques;
+    private YearMonth mesUltimoRendimento;
     private static final int LIMITE_SAQUES_MES = 3;
 
     public ContaPoupanca(String numero, double saldoInicial, double taxaRendimento) {
         super(numero, saldoInicial);
-        if (taxaRendimento < 0) {
+        if (saldoInicial < 0) {
+            throw new IllegalArgumentException("O saldo da poupanca nao pode ser negativo.");
+        }
+        if (!Double.isFinite(taxaRendimento) || taxaRendimento < 0) {
             throw new IllegalArgumentException("A taxa de rendimento nao pode ser negativa.");
         }
         this.taxaRendimento = taxaRendimento;
         this.saquesRealizadosNoMes = 0;
+        this.mesDosSaques = YearMonth.now();
+        this.mesUltimoRendimento = null;
     }
 
     public double getTaxaRendimento() { return taxaRendimento; }
-    public int getSaquesRealizadosNoMes() { return saquesRealizadosNoMes; }
+
+    public int getSaquesRealizadosNoMes() {
+        return mesDosSaques.equals(YearMonth.now()) ? saquesRealizadosNoMes : 0;
+    }
 
     @Override
-    public boolean sacar(double valor) {
-        if (valor <= 0) {
-            throw new IllegalArgumentException("O valor do saque deve ser positivo.");
-        }
-        if (saquesRealizadosNoMes >= LIMITE_SAQUES_MES) {
+    protected boolean retirar(double valor) {
+        exigirValorPositivo(valor, "O valor do saque deve ser positivo.");
+        int saquesNoMes = getSaquesRealizadosNoMes();
+        if (saquesNoMes >= LIMITE_SAQUES_MES) {
             return false;
         }
         if (this.saldo - valor < 0) {
             return false;
         }
         this.saldo -= valor;
-        this.saquesRealizadosNoMes++;
-        registrarSaqueHistorico(valor);
+        this.mesDosSaques = YearMonth.now();
+        this.saquesRealizadosNoMes = saquesNoMes + 1;
         return true;
     }
 
-    public void aplicarRendimento() {
-        if (this.saldo > 0) {
-            double rendimento = this.saldo * this.taxaRendimento;
-            this.saldo += rendimento;
-            registrarTransferenciaHistorico("RENDIMENTO", rendimento);
+    // Aplica o rendimento no maximo uma vez por mes.
+    public boolean aplicarRendimento() {
+        YearMonth mesAtual = YearMonth.now();
+        double rendimento = this.saldo * this.taxaRendimento;
+        if (mesAtual.equals(mesUltimoRendimento) || rendimento <= 0) {
+            return false;
         }
-    }
-
-    public void reiniciarSaquesMensais() {
-        this.saquesRealizadosNoMes = 0;
+        this.saldo += rendimento;
+        this.mesUltimoRendimento = mesAtual;
+        registrarHistorico("RENDIMENTO", rendimento);
+        return true;
     }
 }

@@ -6,25 +6,28 @@ public class ContaCorrente extends Conta {
 
     public ContaCorrente(String numero, double saldoInicial, double limite) {
         super(numero, saldoInicial);
-        if (limite < 0) {
+        setLimite(limite);
+    }
+
+    public double getLimite() { return limite; }
+
+    public void setLimite(double limite) {
+        if (!Double.isFinite(limite) || limite < 0) {
             throw new IllegalArgumentException("O limite do cheque especial nao pode ser negativo.");
+        }
+        if (this.saldo < -limite) {
+            throw new IllegalArgumentException("O limite nao cobre o saldo atual da conta.");
         }
         this.limite = limite;
     }
 
-    public double getLimite() { return limite; }
-    public void setLimite(double limite) { this.limite = limite; }
-
     @Override
-    public boolean sacar(double valor) {
-        if (valor <= 0) {
-            throw new IllegalArgumentException("O valor do saque deve ser positivo.");
-        }
+    protected boolean retirar(double valor) {
+        exigirValorPositivo(valor, "O valor do saque deve ser positivo.");
         if (this.saldo - valor < -this.limite) {
             return false;
         }
         this.saldo -= valor;
-        registrarSaqueHistorico(valor);
         return true;
     }
 }

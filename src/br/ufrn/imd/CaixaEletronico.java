@@ -1,5 +1,6 @@
 package br.ufrn.imd;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Scanner;
@@ -8,7 +9,8 @@ public class CaixaEletronico {
     private final Banco banco;
     private final double limiteDiarioSaque;
     private double valorSacadoHoje;
-    
+    private LocalDate dataDosSaques;
+
     private int notas100;
     private int notas50;
     private int notas20;
@@ -18,6 +20,7 @@ public class CaixaEletronico {
         this.banco = banco;
         this.limiteDiarioSaque = limiteDiarioSaque;
         this.valorSacadoHoje = 0.0;
+        this.dataDosSaques = LocalDate.now();
         this.notas100 = n100;
         this.notas50 = n50;
         this.notas20 = n20;
@@ -169,9 +172,15 @@ public class CaixaEletronico {
         System.out.print("Informe o valor do saque (cedulas disponiveis: 100, 50, 20, 10): R$ ");
         try {
             double valor = Double.parseDouble(scanner.nextLine().trim());
-            if (valor <= 0) {
+            if (!Double.isFinite(valor) || valor <= 0) {
                 System.out.println("Valor de saque invalido.");
                 return;
+            }
+
+            LocalDate hoje = LocalDate.now();
+            if (!hoje.equals(dataDosSaques)) {
+                dataDosSaques = hoje;
+                valorSacadoHoje = 0.0;
             }
 
             if (valorSacadoHoje + valor > limiteDiarioSaque) {
@@ -179,7 +188,7 @@ public class CaixaEletronico {
                 return;
             }
 
-            Map<Integer, Integer> cedulas = calcularCedulas((int) valor);
+            Map<Integer, Integer> cedulas = calcularCedulas(valor);
             if (cedulas == null) {
                 System.out.println("ERRO: Nao e possivel fornecer esse valor com as cedulas/estoque disponiveis.");
                 return;
@@ -203,34 +212,32 @@ public class CaixaEletronico {
         }
     }
 
-    private Map<Integer, Integer> calcularCedulas(int valor) {
+    // Busca uma combinacao de cedulas em estoque, preferindo as maiores.
+    // Retorna null se nao houver combinacao que some exatamente o valor.
+    private Map<Integer, Integer> calcularCedulas(double valor) {
         if (valor % 10 != 0) {
             return null;
         }
 
-        int rest = valor;
-        int n100 = Math.min(rest / 100, notas100);
-        rest -= n100 * 100;
-
-        int n50 = Math.min(rest / 50, notas50);
-        rest -= n50 * 50;
-
-        int n20 = Math.min(rest / 20, notas20);
-        rest -= n20 * 20;
-
-        int n10 = Math.min(rest / 10, notas10);
-        rest -= n10 * 10;
-
-        if (rest != 0) {
-            return null;
+        int total = (int) valor;
+        for (int n100 = Math.min(total / 100, notas100); n100 >= 0; n100--) {
+            int resto100 = total - n100 * 100;
+            for (int n50 = Math.min(resto100 / 50, notas50); n50 >= 0; n50--) {
+                int resto50 = resto100 - n50 * 50;
+                for (int n20 = Math.min(resto50 / 20, notas20); n20 >= 0; n20--) {
+                    int n10 = (resto50 - n20 * 20) / 10;
+                    if (n10 <= notas10) {
+                        Map<Integer, Integer> resultado = new HashMap<>();
+                        resultado.put(100, n100);
+                        resultado.put(50, n50);
+                        resultado.put(20, n20);
+                        resultado.put(10, n10);
+                        return resultado;
+                    }
+                }
+            }
         }
-
-        Map<Integer, Integer> resultado = new HashMap<>();
-        resultado.put(100, n100);
-        resultado.put(50, n50);
-        resultado.put(20, n20);
-        resultado.put(10, n10);
-        return resultado;
+        return null;
     }
 
     private void deduzirCedulas(Map<Integer, Integer> cedulas) {
@@ -285,8 +292,11 @@ public class CaixaEletronico {
         Conta conta = selecionarContaDoCliente(scanner, cliente);
         if (conta instanceof ContaPoupanca) {
             ContaPoupanca cp = (ContaPoupanca) conta;
-            cp.aplicarRendimento();
-            System.out.println("Rendimento mensal aplicado com sucesso! Novo saldo: R$ " + String.format("%.2f", cp.getSaldo()));
+            if (cp.aplicarRendimento()) {
+                System.out.println("Rendimento mensal aplicado com sucesso! Novo saldo: R$ " + String.format("%.2f", cp.getSaldo()));
+            } else {
+                System.out.println("ERRO: Rendimento ja aplicado neste mes ou nao ha rendimento a aplicar.");
+            }
         } else if (conta != null) {
             System.out.println("ERRO: Aplicacao de rendimento disponivel apenas para Conta Poupanca.");
         }

@@ -48,17 +48,17 @@ public class Banco {
         if (origem == null || destino == null) {
             throw new IllegalArgumentException("Contas de origem e destino devem ser validas.");
         }
-        if (valor <= 0) {
+        if (!Double.isFinite(valor) || valor <= 0) {
             throw new IllegalArgumentException("O valor da transferencia deve ser positivo.");
         }
         if (origem.getNumero().equals(destino.getNumero())) {
             throw new IllegalArgumentException("Nao e possivel transferir para a mesma conta.");
         }
 
-        if (origem.sacar(valor)) {
-            destino.depositar(valor);
-            origem.registrarTransferenciaHistorico("TRANSF_ENVIADA para " + destino.getNumero(), valor);
-            destino.registrarTransferenciaHistorico("TRANSF_RECEBIDA de " + origem.getNumero(), valor);
+        if (origem.retirar(valor)) {
+            destino.creditar(valor);
+            origem.registrarHistorico("TRANSF_ENVIADA para " + destino.getNumero(), valor);
+            destino.registrarHistorico("TRANSF_RECEBIDA de " + origem.getNumero(), valor);
             return true;
         }
         return false;

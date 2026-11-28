@@ -10,6 +10,9 @@ public abstract class Conta {
     private final List<Transacao> historico;
 
     public Conta(String numero, double saldoInicial) {
+        if (!Double.isFinite(saldoInicial)) {
+            throw new IllegalArgumentException("O saldo inicial deve ser um numero valido.");
+        }
         this.numero = numero;
         this.saldo = saldoInicial;
         this.historico = new ArrayList<>();
@@ -23,20 +26,34 @@ public abstract class Conta {
     public List<Transacao> getHistorico() { return Collections.unmodifiableList(historico); }
 
     public void depositar(double valor) {
-        if (valor <= 0) {
-            throw new IllegalArgumentException("O valor do deposito deve ser positivo.");
+        creditar(valor);
+        registrarHistorico("DEPOSITO", valor);
+    }
+
+    public boolean sacar(double valor) {
+        if (!retirar(valor)) {
+            return false;
         }
+        registrarHistorico("SAQUE", valor);
+        return true;
+    }
+
+    // Altera o saldo sem registrar historico: quem chama registra a operacao.
+    void creditar(double valor) {
+        exigirValorPositivo(valor, "O valor do deposito deve ser positivo.");
         this.saldo += valor;
-        this.historico.add(new Transacao("DEPOSITO", valor, this.saldo));
     }
 
-    public abstract boolean sacar(double valor);
+    // Debita o saldo conforme as regras de cada tipo de conta, sem registrar historico.
+    protected abstract boolean retirar(double valor);
 
-    protected void registrarSaqueHistorico(double valor) {
-        this.historico.add(new Transacao("SAQUE", valor, this.saldo));
+    protected static void exigirValorPositivo(double valor, String mensagem) {
+        if (!Double.isFinite(valor) || valor <= 0) {
+            throw new IllegalArgumentException(mensagem);
+        }
     }
 
-    protected void registrarTransferenciaHistorico(String tipo, double valor) {
+    protected void registrarHistorico(String tipo, double valor) {
         this.historico.add(new Transacao(tipo, valor, this.saldo));
     }
 
