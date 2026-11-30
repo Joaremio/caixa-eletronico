@@ -2,29 +2,34 @@ package br.ufrn.imd;
 
 
 public class ContaCorrente extends Conta {
-    private double limite;
+    private long limite; // em centavos
 
-    public ContaCorrente(String numero, double saldoInicial, double limite) {
+    public ContaCorrente(String numero, long saldoInicial, long limite) {
         super(numero, saldoInicial);
-        setLimite(limite);
-    }
-
-    public double getLimite() { return limite; }
-
-    public void setLimite(double limite) {
-        if (!Double.isFinite(limite) || limite < 0) {
-            throw new IllegalArgumentException("O limite do cheque especial nao pode ser negativo.");
-        }
-        if (this.saldo < -limite) {
-            throw new IllegalArgumentException("O limite nao cobre o saldo atual da conta.");
-        }
+        validarLimite(limite, saldoInicial);
         this.limite = limite;
     }
 
+    public long getLimite() { return limite; }
+
+    public void setLimite(long limite) {
+        validarLimite(limite, this.saldo);
+        this.limite = limite;
+    }
+
+    private static void validarLimite(long limite, long saldo) {
+        if (limite < 0 || limite > SALDO_MAXIMO) {
+            throw new IllegalArgumentException("Limite do cheque especial fora do intervalo permitido.");
+        }
+        if (saldo < -limite) {
+            throw new IllegalArgumentException("O limite nao cobre o saldo atual da conta.");
+        }
+    }
+
     @Override
-    protected boolean retirar(double valor) {
+    protected boolean retirar(long valor) {
         exigirValorPositivo(valor, "O valor do saque deve ser positivo.");
-        if (this.saldo - valor < -this.limite) {
+        if (valor > this.saldo + this.limite) {
             return false;
         }
         this.saldo -= valor;

@@ -1,5 +1,6 @@
 package br.ufrn.imd;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
@@ -7,8 +8,8 @@ import java.util.Scanner;
 
 public class CaixaEletronico {
     private final Banco banco;
-    private final double limiteDiarioSaque;
-    private double valorSacadoHoje;
+    private final long limiteDiarioSaque; // em centavos
+    private long valorSacadoHoje;        // em centavos
     private LocalDate dataDosSaques;
 
     private int notas100;
@@ -16,10 +17,16 @@ public class CaixaEletronico {
     private int notas20;
     private int notas10;
 
-    public CaixaEletronico(Banco banco, double limiteDiarioSaque, int n100, int n50, int n20, int n10) {
+    public CaixaEletronico(Banco banco, long limiteDiarioSaque, int n100, int n50, int n20, int n10) {
+        if (limiteDiarioSaque < 0) {
+            throw new IllegalArgumentException("O limite diario nao pode ser negativo.");
+        }
+        if (n100 < 0 || n50 < 0 || n20 < 0 || n10 < 0) {
+            throw new IllegalArgumentException("O estoque de cedulas nao pode ser negativo.");
+        }
         this.banco = banco;
         this.limiteDiarioSaque = limiteDiarioSaque;
-        this.valorSacadoHoje = 0.0;
+        this.valorSacadoHoje = 0;
         this.dataDosSaques = LocalDate.now();
         this.notas100 = n100;
         this.notas50 = n50;
@@ -29,7 +36,7 @@ public class CaixaEletronico {
 
     public static void main(String[] args) {
         Banco banco = inicializarDadosBanco();
-        CaixaEletronico atm = new CaixaEletronico(banco, 2000.0, 50, 50, 50, 50);
+        CaixaEletronico atm = new CaixaEletronico(banco, 200_000, 50, 50, 50, 50);
         atm.iniciar();
     }
 
@@ -37,14 +44,14 @@ public class CaixaEletronico {
         Banco banco = new Banco("Banco Central JML");
 
         Cliente c1 = new Cliente("11122233344", "Joaremio Revoredo", "1234");
-        ContaCorrente cc1 = new ContaCorrente("CC-1001", 1500.0, 500.0);
-        ContaPoupanca cp1 = new ContaPoupanca("CP-2001", 3000.0, 0.005);
+        ContaCorrente cc1 = new ContaCorrente("CC-1001", 150_000, 50_000);
+        ContaPoupanca cp1 = new ContaPoupanca("CP-2001", 300_000, 50);
         banco.cadastrarCliente(c1);
         banco.cadastrarConta("11122233344", cc1);
         banco.cadastrarConta("11122233344", cp1);
 
         Cliente c2 = new Cliente("55566677788", "Klyfithon Paulo", "4321");
-        ContaCorrente cc2 = new ContaCorrente("CC-1002", 800.0, 300.0);
+        ContaCorrente cc2 = new ContaCorrente("CC-1002", 80_000, 30_000);
         banco.cadastrarCliente(c2);
         banco.cadastrarConta("55566677788", cc2);
 
@@ -142,7 +149,7 @@ public class CaixaEletronico {
         for (int i = 0; i < cliente.getContas().size(); i++) {
             Conta c = cliente.getContas().get(i);
             String tipo = (c instanceof ContaCorrente) ? "Conta Corrente" : "Conta Poupanca";
-            System.out.printf("[%d] %s (%s) - Saldo: R$ %.2f\n", (i + 1), c.getNumero(), tipo, c.getSaldo());
+            System.out.printf("[%d] %s (%s) - Saldo: R$ %.2f\n", (i + 1), c.getNumero(), tipo, Transacao.emReais(c.getSaldo()));
         }
 
         System.out.print("Selecione o numero da opcao da conta: ");
@@ -171,8 +178,8 @@ public class CaixaEletronico {
 
         System.out.print("Informe o valor do saque (cedulas disponiveis: 100, 50, 20, 10): R$ ");
         try {
-            double valor = Double.parseDouble(scanner.nextLine().trim());
-            if (!Double.isFinite(valor) || valor <= 0) {
+            long valor = lerValor(scanner);
+            if (valor <= 0) {
                 System.out.println("Valor de saque invalido.");
                 return;
             }
@@ -180,11 +187,11 @@ public class CaixaEletronico {
             LocalDate hoje = LocalDate.now();
             if (!hoje.equals(dataDosSaques)) {
                 dataDosSaques = hoje;
-                valorSacadoHoje = 0.0;
+                valorSacadoHoje = 0;
             }
 
-            if (valorSacadoHoje + valor > limiteDiarioSaque) {
-                System.out.printf("ERRO: Saque excede o limite diario restante de R$ %.2f\n", (limiteDiarioSaque - valorSacadoHoje));
+            if (valor > limiteDiarioSaque - valorSacadoHoje) {
+                System.out.printf("ERRO: Saque excede o limite diario restante de R$ %.2f\n", Transacao.emReais(limiteDiarioSaque - valorSacadoHoje));
                 return;
             }
 
@@ -214,24 +221,24 @@ public class CaixaEletronico {
 
     // Busca uma combinacao de cedulas em estoque, preferindo as maiores.
     // Retorna null se nao houver combinacao que some exatamente o valor.
-    private Map<Integer, Integer> calcularCedulas(double valor) {
-        if (valor % 10 != 0) {
+    private Map<Integer, Integer> calcularCedulas(long valor) {
+        if (valor % 1000 != 0) { // multiplo de R$ 10
             return null;
         }
 
-        int total = (int) valor;
-        for (int n100 = Math.min(total / 100, notas100); n100 >= 0; n100--) {
-            int resto100 = total - n100 * 100;
-            for (int n50 = Math.min(resto100 / 50, notas50); n50 >= 0; n50--) {
-                int resto50 = resto100 - n50 * 50;
-                for (int n20 = Math.min(resto50 / 20, notas20); n20 >= 0; n20--) {
-                    int n10 = (resto50 - n20 * 20) / 10;
+        long total = valor / 100; // em reais
+        for (int n100 = (int) Math.min(total / 100, notas100); n100 >= 0; n100--) {
+            long resto100 = total - n100 * 100L;
+            for (int n50 = (int) Math.min(resto100 / 50, notas50); n50 >= 0; n50--) {
+                long resto50 = resto100 - n50 * 50L;
+                for (int n20 = (int) Math.min(resto50 / 20, notas20); n20 >= 0; n20--) {
+                    long n10 = (resto50 - n20 * 20L) / 10;
                     if (n10 <= notas10) {
                         Map<Integer, Integer> resultado = new HashMap<>();
                         resultado.put(100, n100);
                         resultado.put(50, n50);
                         resultado.put(20, n20);
-                        resultado.put(10, n10);
+                        resultado.put(10, (int) n10);
                         return resultado;
                     }
                 }
@@ -247,13 +254,23 @@ public class CaixaEletronico {
         this.notas10 -= cedulas.getOrDefault(10, 0);
     }
 
+    // Le um valor em reais (aceita ponto ou virgula) e devolve em centavos.
+    private static long lerValor(Scanner scanner) {
+        String texto = scanner.nextLine().trim().replace(',', '.');
+        try {
+            return new BigDecimal(texto).movePointRight(2).longValueExact();
+        } catch (NumberFormatException | ArithmeticException e) {
+            throw new NumberFormatException("Valor informado invalido.");
+        }
+    }
+
     private void executarDeposito(Scanner scanner, Cliente cliente) {
         Conta conta = selecionarContaDoCliente(scanner, cliente);
         if (conta == null) return;
 
         System.out.print("Informe o valor do deposito: R$ ");
         try {
-            double valor = Double.parseDouble(scanner.nextLine().trim());
+            long valor = lerValor(scanner);
             conta.depositar(valor);
             System.out.println("Deposito realizado com sucesso!");
         } catch (IllegalArgumentException e) {
@@ -277,7 +294,7 @@ public class CaixaEletronico {
 
         System.out.print("Informe o valor da transferencia: R$ ");
         try {
-            double valor = Double.parseDouble(scanner.nextLine().trim());
+            long valor = lerValor(scanner);
             if (banco.realizarTransferencia(origem, destino, valor)) {
                 System.out.println("Transferencia realizada com sucesso!");
             } else {
@@ -293,7 +310,7 @@ public class CaixaEletronico {
         if (conta instanceof ContaPoupanca) {
             ContaPoupanca cp = (ContaPoupanca) conta;
             if (cp.aplicarRendimento()) {
-                System.out.println("Rendimento mensal aplicado com sucesso! Novo saldo: R$ " + String.format("%.2f", cp.getSaldo()));
+                System.out.println("Rendimento mensal aplicado com sucesso! Novo saldo: R$ " + String.format("%.2f", Transacao.emReais(cp.getSaldo())));
             } else {
                 System.out.println("ERRO: Rendimento ja aplicado neste mes ou nao ha rendimento a aplicar.");
             }

@@ -44,16 +44,19 @@ public class Banco {
         return null;
     }
 
-    public boolean realizarTransferencia(Conta origem, Conta destino, double valor) {
+    public boolean realizarTransferencia(Conta origem, Conta destino, long valor) {
         if (origem == null || destino == null) {
             throw new IllegalArgumentException("Contas de origem e destino devem ser validas.");
         }
-        if (!Double.isFinite(valor) || valor <= 0) {
+        if (valor <= 0) {
             throw new IllegalArgumentException("O valor da transferencia deve ser positivo.");
         }
         if (origem.getNumero().equals(destino.getNumero())) {
             throw new IllegalArgumentException("Nao e possivel transferir para a mesma conta.");
         }
+
+        // Valida o credito antes de debitar, para a origem nao perder o valor.
+        destino.validarCredito(valor);
 
         if (origem.retirar(valor)) {
             destino.creditar(valor);
